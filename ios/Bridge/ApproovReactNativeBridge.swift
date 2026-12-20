@@ -158,40 +158,40 @@ public final class ApproovReactNativeBridge: NSObject, @unchecked Sendable {
 
 
     /**
-     * Initializes Approov on the serial queue. A nil account ID is the file form, which reads the bundled
-     * approov.config and takes the account ID and comment from it; otherwise the account ID and comment are
+     * Initializes Approov on the serial queue. A nil config string is the file form, which reads the bundled
+     * approov.config and takes the config string and comment from it; otherwise the config string and comment are
      * passed on and the file is never read.
      *
-     * @param accountId is the Approov account ID, or nil for the file form
+     * @param configString is the Approov config string, or nil for the file form
      * @param comment is the comment, or nil for none, and always nil with the file form
      * @param resolve settles the promise with nil
      * @param reject rejects the promise, with the type initialization
      */
     @objc(initialize:comment:resolve:reject:)
-    public func initialize(_ accountId: String?, comment: String?,
+    public func initialize(_ configString: String?, comment: String?,
                            resolve: @escaping Resolve, reject: @escaping Reject) {
         let api = self.api
         let log = self.log
         serialQueue.async {
             do {
-                if let accountId {
-                    try api.initialize(accountId, comment: comment)
+                if let configString {
+                    try api.initialize(configString, comment: comment)
                 } else if comment != nil {
                     // the file form takes the comment from approov.config
                     throw ApproovServiceError.initializationError(
-                        message: "initialize: a comment needs an account ID, approov.config has its own")
+                        message: "initialize: a comment needs a config string, approov.config has its own")
                 } else {
                     try api.initialize()
                 }
                 resolve(nil)
             } catch {
-                // the SDK refused: name the usual cause, another caller using a different comment or account ID;
+                // the SDK refused: name the usual cause, another caller using a different comment or config string;
                 // a problem with approov.config itself carries no SDK error and the layer has logged it
                 if case .initializationError(_, let underlying) = error as? ApproovServiceError,
-                   (accountId != nil) || (underlying != nil) {
-                    let used = (accountId == nil) ? ", which come from approov.config here" : ""
+                   (configString != nil) || (underlying != nil) {
+                    let used = (configString == nil) ? ", which come from approov.config here" : ""
                     log(.error, "initialize rejected by the Approov SDK, check that every caller of initialize, " +
-                        "native and JavaScript, passes the same account ID and comment" + used)
+                        "native and JavaScript, passes the same config string and comment" + used)
                 }
                 let rejection = ApproovReactNativeErrors.rejection(for: error, method: "initialize")
                 reject(rejection.code, rejection.message, rejection.error)

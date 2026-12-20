@@ -67,12 +67,12 @@ RCT_EXPORT_MODULE(ApproovReactNative)
     return std::make_shared<facebook::react::NativeApproovReactNativeSpecJSI>(params);
 }
 
-- (void)initialize:(NSString *)accountId
+- (void)initialize:(NSString *)configString
            comment:(NSString *)comment
            resolve:(RCTPromiseResolveBlock)resolve
             reject:(RCTPromiseRejectBlock)reject
 {
-    [_bridge initialize:accountId comment:comment resolve:resolve reject:reject];
+    [_bridge initialize:configString comment:comment resolve:resolve reject:reject];
 }
 
 - (void)isApproovServiceEnabled:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject

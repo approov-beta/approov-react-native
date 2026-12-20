@@ -14,9 +14,9 @@ The package also exports the class [`SigningOptionsError`](#message-signing) and
 
 | Method | Description |
 | :--- | :--- |
-| `initialize(accountId?: null): Promise<void>`, `initialize(accountId: string, comment?: string \| null): Promise<void>` | Initializes Approov with your account ID. With no arguments or a `null` account ID, initializes Approov from the bundled [`approov.config`](#approovconfig). The call that first initializes applies the settings of the file once. An empty string starts bypass mode. The package ignores bypass mode when protection is on. A repeat with the same account ID and comment, from JavaScript or natively, resolves immediately and keeps the configuration. Different values reject with type `initialization`. A file that the package cannot use (see [approov.config](#approovconfig)) also rejects with type `initialization`. Never resets configuration. A comment without an account ID is a type error. From untyped code, it throws a `TypeError`. |
+| `initialize(configString?: null): Promise<void>`, `initialize(configString: string, comment?: string \| null): Promise<void>` | Initializes Approov with your Approov config string. With no arguments or a `null` config string, initializes Approov from the bundled [`approov.config`](#approovconfig). The call that first initializes applies the settings of the file once. An empty string starts bypass mode. The package ignores bypass mode when protection is on. A repeat with the same config string and comment, from JavaScript or natively, resolves immediately and keeps the configuration. Different values reject with type `initialization`. A file that the package cannot use (see [approov.config](#approovconfig)) also rejects with type `initialization`. Never resets configuration. A comment without a config string is a type error. From untyped code, it throws a `TypeError`. |
 | `isApproovServiceEnabled(): Promise<boolean>` | Tells if Approov was initialized, bypass mode included. |
-| `isApproovProtectionEnabled(): Promise<boolean>` | Tells if Approov protects requests. This needs an initialization with an account ID. |
+| `isApproovProtectionEnabled(): Promise<boolean>` | Tells if Approov protects requests. This needs an initialization with a config string. |
 | `isInterceptionInstalled(): Promise<boolean>` | Tells if the hook that protects the networking of React Native is in place. On Android, the hook is the rewrite of `OkHttpClientProvider` by the Gradle plugin. On iOS, the hook is the universal interception, installed and first. Also true before `initialize`. On iOS, false in a Debug build of an Expo development client. The network inspector of that client puts its own `URLProtocol` in front of the Approov `URLProtocol`. Requests are still protected, and release builds return true. Thus, in debug builds, do not make app behaviour depend on this value (see [development builds](ADVANCED.md#development-builds-and-development-servers)). |
 
 ### Headers
@@ -121,13 +121,13 @@ Options for the next launch, for example options delivered with an over-the-air 
 
 ### ApproovProvider and useApproov
 
-`<ApproovProvider accountId? comment?>` initializes Approov when you give it an account ID. When Approov is initialized natively or by your own `initialize()`, the provider only reads the state. It never configures Approov and never reads `approov.config`. `useApproov()` returns `{ approovReady, approovChecked, approovError }`. See [ApproovProvider](ADVANCED.md#approovprovider).
+`<ApproovProvider configString? comment?>` initializes Approov when you give it a config string. When Approov is initialized natively or by your own `initialize()`, the provider only reads the state. It never configures Approov and never reads `approov.config`. `useApproov()` returns `{ approovReady, approovChecked, approovError }`. See [ApproovProvider](ADVANCED.md#approovprovider). The `accountId` prop is the deprecated name of `configString`. It still works, and the package writes a console warning once.
 
 ### approov.config
 
 A JSON object in UTF-8, bundled in the Android assets and the iOS main bundle of the app. These read the file:
 
-- `initialize()` with no arguments or a `null` account ID
+- `initialize()` with no arguments or a `null` config string
 - the native initialization of the config plugin
 
 You can have one file for each build variant, through Gradle source sets and iOS target membership.
@@ -140,7 +140,7 @@ Only `config` is required. A missing key leaves the setting as it is. The packag
 
 | Key | Value | Same as |
 | :--- | :--- | :--- |
-| `config` | string, required. `""` is bypass mode. | the account ID of `initialize` |
+| `config` | string, required. `""` is bypass mode. | the config string of `initialize` |
 | `comment` | string, or `null` for none | the comment of `initialize` |
 | `devKey` | string. Only for debug variants. | `setDevKey` |
 | `tokenHeader` | `{"name": string, "prefix": string}`, prefix default `""` | `setTokenHeader` |
@@ -198,20 +198,22 @@ The config plugin is the entry point `app.plugin.js`. Use it as `["@approov/appr
 
 | Option | Default |
 | :--- | :--- |
-| `accountId` | the `APPROOV_ACCOUNT_ID` environment variable at prebuild |
+| `configString` | the `APPROOV_CONFIG_STRING` environment variable at prebuild |
 | `comment` | none |
 | `nativeInitialize` | `true` |
-| `android.version` | `3.7.1-beta.1` |
+| `android.version` | `3.7.2-beta.1` |
 | `android.repositories` | `["mavenCentral"]` |
 | `android.gradlePluginPath` | none (only for local development) |
 | `android.cronetDependencyPackages` | the default of the Gradle plugin, `["com.margelo.nitro.nitrofetch"]` |
 | `android.sdkVersion` | none (only for local development) |
-| `ios.version` | `3.7.1-beta.1` |
+| `ios.version` | `3.7.2-beta.1` |
 | `ios.sdkVersion` | `3.7.0` |
 | `ios.podPath` | none (only for local development) |
 | `ios.sdkPodPath` | none (only for local development) |
 
-The plugin writes `approov.config` from the project, at the root or for each variant under `approov/android/<sourceSet>/` and `approov/ios/<Target>/`. It adds `accountId` (or `APPROOV_ACCOUNT_ID`) and `comment` to each file that does not have them. If there is no file, the plugin generates one from these values. Prebuild fails on a file that is not valid, or on a file whose `config` or `comment` is different from the option. An unknown option or a malformed value makes `expo prebuild` and `expo config` fail, with a message that names the option. Prebuild also fails when `@approov/approov-service-react-native` is a dependency of the app or is installed.
+`accountId` and `APPROOV_ACCOUNT_ID` are the deprecated names of `configString` and `APPROOV_CONFIG_STRING`. They still work, and prebuild writes a warning.
+
+The plugin writes `approov.config` from the project, at the root or for each variant under `approov/android/<sourceSet>/` and `approov/ios/<Target>/`. It adds `configString` (or `APPROOV_CONFIG_STRING`) and `comment` to each file that does not have them. If there is no file, the plugin generates one from these values. Prebuild fails on a file that is not valid, or on a file whose `config` or `comment` is different from the option. An unknown option or a malformed value makes `expo prebuild` and `expo config` fail, with a message that names the option. Prebuild also fails when `@approov/approov-service-react-native` is a dependency of the app or is installed.
 
 ## Minimum versions
 

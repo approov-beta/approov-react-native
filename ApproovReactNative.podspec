@@ -6,7 +6,7 @@ package = JSON.parse(File.read(File.join(__dir__, "package.json")))
 # adds to the Podfile by default (DEFAULT_IOS_VERSION in plugin/src/withApproov.ts). The layer and its SDK
 # are not on CocoaPods trunk, so the Podfile names their git source (the Expo config plugin adds both, from
 # a tag, or the layer from a local path with ios.podPath); this podspec only states the version.
-approov_service_ios_version = "3.7.1-beta.1"
+approov_service_ios_version = "3.7.2-beta.1"
 
 # The pod of @approov/approov-service-react-native 3.5.x, which brings its own interceptor and SDK binding
 # and must not be built into the same app.

@@ -1,6 +1,6 @@
 {
   "name": "@approov/approov-react-native",
-  "version": "3.7.1-beta.1",
+  "version": "3.7.2-beta.1",
   "description": "BETA: Approov package for React Native, built on the universal Approov service layers for Android and iOS, with an Expo config plugin",
   "license": "MIT",
   "author": "Approov Ltd",

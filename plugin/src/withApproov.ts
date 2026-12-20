@@ -31,7 +31,7 @@
  * at the start of application(_:didFinishLaunchingWithOptions:) in the Swift AppDelegate (Expo SDK 53 and later).
  *
  * approov.config is copied from the project root, and per variant from approov/android/<sourceSet>/ and
- * approov/ios/<Target>/, with the account ID and comment options merged into each file that lacks them, or
+ * approov/ios/<Target>/, with the config string and comment options merged into each file that lacks them, or
  * generated from those options when the project has none.
  *
  * Every generated block is tagged, so running prebuild again replaces it rather than duplicating it.
@@ -62,8 +62,11 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const pkg: { name: string; version: string } = require('../../package.json');
 
-export const ACCOUNT_ID_ENV = 'APPROOV_ACCOUNT_ID';
-// manifest meta-data and Info.plist keys that once held the account ID: never written, removed when present
+/** The environment variable read at prebuild for the config string when the configString option is not set. */
+export const CONFIG_STRING_ENV = 'APPROOV_CONFIG_STRING';
+/** The earlier name of CONFIG_STRING_ENV, deprecated: read when CONFIG_STRING_ENV is not set, with a warning. */
+export const LEGACY_CONFIG_STRING_ENV = 'APPROOV_ACCOUNT_ID';
+// manifest meta-data and Info.plist keys that once held the config string: never written, removed when present
 export const ACCOUNT_ID_META_DATA = 'io.approov.ACCOUNT_ID';
 export const INIT_COMMENT_META_DATA = 'io.approov.INIT_COMMENT';
 export const INFO_PLIST_ACCOUNT_ID = 'ApproovAccountID';
@@ -71,7 +74,7 @@ export const INFO_PLIST_INIT_COMMENT = 'ApproovInitComment';
 
 // One version for the library and the Gradle plugin: they are released together and the plugin fails
 // the build when the library it resolves has a different version, so both coordinates derive from it.
-export const DEFAULT_ANDROID_VERSION = '3.7.1-beta.1';
+export const DEFAULT_ANDROID_VERSION = '3.7.2-beta.1';
 export const SERVICE_ARTIFACT = 'io.approov:service.android';
 /** Maven group of OkHttp, excluded from the layer so a React Native app keeps its own OkHttp 4. */
 const OKHTTP_GROUP = 'com.squareup.okhttp3';
@@ -89,7 +92,7 @@ export const IOS_POD_NAME = 'approov-service-ios';
 export const IOS_POD_GIT = 'https://github.com/approov-beta/approov-service-ios.git';
 export const IOS_SDK_POD_NAME = 'approov-ios-sdk';
 export const IOS_SDK_POD_GIT = 'https://github.com/approov/approov-ios-sdk.git';
-export const DEFAULT_IOS_VERSION = '3.7.1-beta.1';
+export const DEFAULT_IOS_VERSION = '3.7.2-beta.1';
 export const DEFAULT_IOS_SDK_VERSION = '3.7.0';
 /** The environment variable the approov-service-ios podspec reads for the version of its approov-ios-sdk dependency. */
 export const IOS_SDK_VERSION_ENV = 'APPROOV_IOS_SDK_VERSION';
@@ -98,7 +101,7 @@ const LOG_TAG = 'ApproovInit';
 export type AndroidProps = {
   /**
    * Version of io.approov:service.android and of io.approov:service.android-gradle-plugin (always the
-   * same version; default 3.7.1-beta.1). Use 3.7.1-beta.1-local with the mavenLocal repository for a local build.
+   * same version; default 3.7.2-beta.1). Use 3.7.2-beta.1-local with the mavenLocal repository for a local build.
    */
   version?: string;
   /** Repositories for both artifacts: mavenCentral, mavenLocal, google, gradlePluginPortal, a URL or a path. */
@@ -127,9 +130,14 @@ export type IosProps = {
 
 export type ApproovPluginProps = {
   /**
-   * The Approov account ID, else the APPROOV_ACCOUNT_ID environment variable at prebuild: the "config" of every
-   * approov.config the plugin writes, merged into a project file without one, or of a generated file when the
+   * The Approov config string, else the APPROOV_CONFIG_STRING environment variable at prebuild: the "config" of
+   * every approov.config the plugin writes, merged into a project file without one, or of a generated file when the
    * project has none. A project file with a different "config" fails the prebuild.
+   */
+  configString?: string;
+  /**
+   * @deprecated Use configString. Still read, with a warning at prebuild. Prebuild fails when configString is set
+   * to a different value.
    */
   accountId?: string;
   /**
@@ -146,10 +154,17 @@ export type ApproovPluginProps = {
 type KeywordRepository = 'mavenCentral' | 'mavenLocal' | 'google' | 'gradlePluginPortal';
 export type Repository = { kind: KeywordRepository } | { kind: 'path'; path: string } | { kind: 'url'; url: string };
 
+/**
+ * Where the config string came from, named in a message: the configString option, the deprecated accountId option,
+ * the APPROOV_CONFIG_STRING environment variable or the deprecated APPROOV_ACCOUNT_ID environment variable.
+ */
+export type ConfigStringSource = 'option' | 'legacyOption' | 'env' | 'legacyEnv';
+
 export type ResolvedProps = {
-  accountId?: string;
-  // where the account ID came from, named in a conflict message
-  accountIdSource?: 'option' | 'env';
+  configString?: string;
+  configStringSource?: ConfigStringSource;
+  // the warnings for deprecated options and environment variables, written once for each platform at prebuild
+  deprecations: string[];
   comment: string | null;
   nativeInitialize: boolean;
   android: {
@@ -172,7 +187,7 @@ export type ResolvedProps = {
 };
 
 const KEYWORD_REPOSITORIES: KeywordRepository[] = ['mavenCentral', 'mavenLocal', 'google', 'gradlePluginPortal'];
-const TOP_LEVEL_KEYS = ['accountId', 'comment', 'nativeInitialize', 'android', 'ios'];
+const TOP_LEVEL_KEYS = ['configString', 'accountId', 'comment', 'nativeInitialize', 'android', 'ios'];
 const IOS_KEYS = ['version', 'sdkVersion', 'podPath', 'sdkPodPath'];
 const ANDROID_KEYS = [
   'version',
@@ -309,9 +324,9 @@ function failMissingConfig(platform?: 'android' | 'ios'): never {
         ? `${VARIANT_DIR}/android/<sourceSet>/${CONFIG_FILE}`
         : `${VARIANT_DIR}/android/<sourceSet>/ and ${VARIANT_DIR}/ios/<Target>/`;
   fail(
-    `the Approov account ID is missing${platform === undefined ? '' : ` for ${platform === 'ios' ? 'iOS' : 'Android'}`}. ` +
-      `Add ${CONFIG_FILE} to the project root (or per variant, ${variants}), or set the "accountId" option or ` +
-      `the ${ACCOUNT_ID_ENV} environment variable when running expo prebuild, or set "nativeInitialize": false ` +
+    `the Approov config string is missing${platform === undefined ? '' : ` for ${platform === 'ios' ? 'iOS' : 'Android'}`}. ` +
+      `Add ${CONFIG_FILE} to the project root (or per variant, ${variants}), or set the "configString" option or ` +
+      `the ${CONFIG_STRING_ENV} environment variable when running expo prebuild, or set "nativeInitialize": false ` +
       'to initialize Approov from JavaScript only.',
   );
 }
@@ -346,15 +361,15 @@ function warn(platform: 'android' | 'ios', warnings: string[]): void {
 }
 
 /**
- * Validates the plugin options and applies the defaults. Throws a clear error on any invalid option and,
- * unless requireAccountId is false, on a missing account ID with nativeInitialize and no approov.config in
- * the project.
+ * Validates the plugin options and applies the defaults. Throws a clear error on any invalid option, on
+ * configString and the deprecated accountId set to different values and, unless requireConfigString is false, on a
+ * missing config string with nativeInitialize and no approov.config in the project.
  */
 export function resolveProps(
   props: unknown,
   env: NodeJS.ProcessEnv,
   projectRoot: string,
-  { requireAccountId = true }: { requireAccountId?: boolean } = {},
+  { requireConfigString = true }: { requireConfigString?: boolean } = {},
 ): ResolvedProps {
   const p = props === undefined || props === null ? {} : props;
   if (!isPlainObject(p)) fail('the options must be an object');
@@ -365,19 +380,50 @@ export function resolveProps(
   }
   const nativeInitialize = p.nativeInitialize !== false;
 
-  if (p.accountId !== undefined && typeof p.accountId !== 'string') fail('"accountId" must be a string');
-  // an empty or blank option is unset, so it never hides the environment variable
-  const fromOption = typeof p.accountId === 'string' && p.accountId.trim() !== '' ? p.accountId.trim() : undefined;
-  const fromEnv = typeof env[ACCOUNT_ID_ENV] === 'string' && env[ACCOUNT_ID_ENV].trim() !== '' ? env[ACCOUNT_ID_ENV].trim() : undefined;
-  const accountId = fromOption ?? fromEnv;
-  const accountIdSource = fromOption !== undefined ? 'option' : fromEnv !== undefined ? 'env' : undefined;
-  if (requireAccountId && accountId === undefined && nativeInitialize && !hasConfigFiles(findConfigSources(projectRoot))) {
+  // an empty or blank option or environment variable is unset, so it never hides the next one
+  const option = (name: 'configString' | 'accountId'): string | undefined => {
+    const value = p[name];
+    if (value !== undefined && typeof value !== 'string') fail(`"${name}" must be a string`);
+    return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
+  };
+  const variable = (name: string): string | undefined => {
+    const value = env[name];
+    return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
+  };
+  const fromOption = option('configString');
+  const fromLegacyOption = option('accountId');
+  const fromEnv = variable(CONFIG_STRING_ENV);
+  const fromLegacyEnv = variable(LEGACY_CONFIG_STRING_ENV);
+  const deprecations: string[] = [];
+  if (p.accountId !== undefined) {
+    if (fromOption !== undefined && fromLegacyOption !== undefined && fromOption !== fromLegacyOption) {
+      fail('"configString" and the deprecated "accountId" have different values: remove "accountId"');
+    }
+    deprecations.push('the "accountId" option is deprecated: rename it to "configString"');
+  }
+  if (fromLegacyEnv !== undefined) {
+    deprecations.push(
+      fromEnv === undefined
+        ? `the ${LEGACY_CONFIG_STRING_ENV} environment variable is deprecated: rename it to ${CONFIG_STRING_ENV}`
+        : `the ${LEGACY_CONFIG_STRING_ENV} environment variable is deprecated and not used, as ${CONFIG_STRING_ENV} ` +
+          `is set: remove ${LEGACY_CONFIG_STRING_ENV}`,
+    );
+  }
+  const configString = fromOption ?? fromLegacyOption ?? fromEnv ?? fromLegacyEnv;
+  const configStringSource: ConfigStringSource | undefined =
+    fromOption !== undefined ? 'option'
+      : fromLegacyOption !== undefined ? 'legacyOption'
+        : fromEnv !== undefined ? 'env'
+          : fromLegacyEnv !== undefined ? 'legacyEnv'
+            : undefined;
+  if (requireConfigString && configString === undefined && nativeInitialize && !hasConfigFiles(findConfigSources(projectRoot))) {
     failMissingConfig();
   }
-  if (accountId !== undefined) {
-    if (/[<>]/.test(accountId)) fail('"accountId" is still the placeholder: set your Approov account ID');
-    if (/\s/.test(accountId) || CONTROL_CHARACTERS.test(accountId)) {
-      fail('"accountId" must not contain whitespace or control characters');
+  if (configString !== undefined && configStringSource !== undefined) {
+    const name = configStringSourceLabel(configStringSource);
+    if (/[<>]/.test(configString)) fail(`${name} is still the placeholder: set your Approov config string`);
+    if (/\s/.test(configString) || CONTROL_CHARACTERS.test(configString)) {
+      fail(`${name} must not contain whitespace or control characters`);
     }
   }
 
@@ -439,8 +485,9 @@ export function resolveProps(
   const sdkPodVersion = sdkPodPath === undefined ? undefined : podspecVersion('ios.sdkPodPath', sdkPodPath, IOS_SDK_POD_NAME);
 
   return {
-    accountId,
-    accountIdSource,
+    configString,
+    configStringSource,
+    deprecations,
     comment,
     nativeInitialize,
     android: {
@@ -463,7 +510,7 @@ export function resolveProps(
 }
 
 // ---------------------------------------------------------------------------------------------
-// approov.config: the configuration file the universal layers read when initialized without an account ID
+// approov.config: the configuration file the universal layers read when initialized without a config string
 
 export const CONFIG_FILE = 'approov.config';
 // the project directory with the per variant files, approov/android/<sourceSet>/ and approov/ios/<Target>/
@@ -534,7 +581,7 @@ export function hasConfigFiles(sources: ConfigSources): boolean {
 
 /**
  * Prebuild-time check of where the configuration comes from: with nativeInitialize, approov.config files or the
- * account ID for the platform, and never two files for one place. Whether a file and the options agree is
+ * config string for the platform, and never two files for one place. Whether a file and the options agree is
  * checked when the file is merged (mergeConfigFile). Called from the mods, which run only when native files are
  * generated, not when Expo merely reads the config (expo config, expo start, the expo-constants build step,
  * EAS Update), where the environment variable may legitimately be absent.
@@ -544,15 +591,15 @@ export function assertConfigSource(platform: 'android' | 'ios', props: ResolvedP
     fail(`${CONFIG_FILE} in the project root and ${VARIANT_DIR}/android/main/${CONFIG_FILE} are both for the main source set: keep one`);
   }
   const files = sources.root !== undefined || Object.keys(sources[platform]).length > 0;
-  if (props.nativeInitialize && !files && props.accountId === undefined) failMissingConfig(platform);
+  if (props.nativeInitialize && !files && props.configString === undefined) failMissingConfig(platform);
 }
 
 /**
- * The approov.config generated from the account ID and comment options: a JSON object with "config" and,
+ * The approov.config generated from the config string and the comment option: a JSON object with "config" and,
  * unless the comment is null, "comment".
  */
-export function generateConfigFile(accountId: string, comment: string | null): Buffer {
-  const contents: Record<string, string> = { config: accountId };
+export function generateConfigFile(configString: string, comment: string | null): Buffer {
+  const contents: Record<string, string> = { config: configString };
   if (comment !== null) contents.comment = comment;
   return Buffer.from(JSON.stringify(contents, null, 2) + '\n', 'utf8');
 }
@@ -756,7 +803,7 @@ function configValueWarnings(label: string, file: Record<string, unknown>): stri
 /**
  * Prebuild-time check of an approov.config: fails, naming the file and the cause and never its content, when
  * the universal layers would refuse it or a known key has the wrong type. A file whose first non-whitespace
- * character is not "{" is a 3.5.x configuration file: its first line is the account ID and it has no options.
+ * character is not "{" is a 3.5.x configuration file: its first line is the config string and it has no options.
  * Returns the warnings for what the layers would accept but skip, and the keys of the file.
  */
 export function validateConfigFile(label: string, contents: Buffer): { warnings: string[]; keys: string[] } {
@@ -772,13 +819,13 @@ type ConfigFileContents = {
   text: string;
   // the parsed object, or null for a 3.5.x configuration file
   file: Record<string, unknown> | null;
-  // the account ID, undefined when a JSON file has no "config"
+  // the config string, undefined when a JSON file has no "config"
   config?: string;
 };
 
 /**
  * Reads and checks an approov.config as validateConfigFile describes. With requireConfig false, a JSON object
- * without "config" passes, for the account ID option to be merged into it.
+ * without "config" passes, for the config string to be merged into it.
  */
 function readConfigFile(
   label: string,
@@ -813,9 +860,9 @@ function readConfigFile(
   const json = text[start] === '{' || text[start] === '[' || isJson(text) || isJson(text.slice(start).split(/[\r\n]/)[0]);
 
   if (!json) {
-    // a 3.5.x configuration file: its first non-blank line is the account ID, and it has no options
+    // a 3.5.x configuration file: its first non-blank line is the config string, and it has no options
     config = text.slice(start).split(/[\r\n]/)[0].trim();
-    // an account ID never holds { or ", so such a line is JSON behind an invisible character or a broken file
+    // a config string never holds { or ", so such a line is JSON behind an invisible character or a broken file
     if (/[{"]/.test(config)) failFile('is not valid JSON, and not a 3.5.x configuration file either, as its first line holds { or "');
     warnings.push(`${label} is a 3.5.x configuration file: the layer initializes with its first line and it carries no options`);
   } else if (text[start] !== '{') {
@@ -837,7 +884,7 @@ function readConfigFile(
     }
     if (requireConfig && !('config' in file)) {
       failFile(
-        `has no "config", the account ID: add it, or set the "accountId" option or the ${ACCOUNT_ID_ENV} ` +
+        `has no "config", the config string: add it, or set the "configString" option or the ${CONFIG_STRING_ENV} ` +
           'environment variable for the plugin to add it',
       );
     }
@@ -851,7 +898,7 @@ function readConfigFile(
   }
 
   if (config !== undefined) {
-    if (/[<>]/.test(config)) failFile('has "config" still set to the placeholder: set your Approov account ID');
+    if (/[<>]/.test(config)) failFile('has "config" still set to the placeholder: set your Approov config string');
     if (config === '') {
       warnings.push(`${label} has an empty "config": the app initializes in bypass mode, without Approov protection`);
     }
@@ -859,9 +906,25 @@ function readConfigFile(
   return { warnings, keys, text, file: parsed, config };
 }
 
-/** The option or environment variable the account ID came from, for a message. */
-const accountIdSourceName = (props: ResolvedProps) =>
-  props.accountIdSource === 'env' ? `the ${ACCOUNT_ID_ENV} environment variable` : 'the "accountId" option';
+/** The option or environment variable the config string came from, as a message names it in quotes or alone. */
+function configStringSourceLabel(source: ConfigStringSource): string {
+  switch (source) {
+    case 'option':
+      return '"configString"';
+    case 'legacyOption':
+      return '"accountId"';
+    case 'env':
+      return CONFIG_STRING_ENV;
+    case 'legacyEnv':
+      return LEGACY_CONFIG_STRING_ENV;
+  }
+}
+
+/** The option or environment variable the config string came from, for a message. */
+const configStringSourceName = (props: ResolvedProps) =>
+  props.configStringSource === 'env' || props.configStringSource === 'legacyEnv'
+    ? `the ${configStringSourceLabel(props.configStringSource)} environment variable`
+    : `the ${configStringSourceLabel(props.configStringSource ?? 'option')} option`;
 
 /**
  * Inserts keys at the start of the JSON object in text, which has at least one key, and keeps everything else
@@ -880,11 +943,11 @@ function insertKeys(text: string, additions: [string, string][]): string {
 }
 
 /**
- * The approov.config the plugin writes for a project file: the file with the account ID option (or
- * APPROOV_ACCOUNT_ID) merged in as "config" and the comment option as "comment" when it has none, else the file
- * unchanged. Fails, naming the file and both sources and never a value, when the file has a different "config"
- * or "comment", or has no "config" and the account ID is not set. A 3.5.x configuration file takes nothing: its
- * line must equal the account ID, and it cannot carry the comment option. Returns the contents, the warnings for
+ * The approov.config the plugin writes for a project file: the file with the config string (the configString
+ * option or APPROOV_CONFIG_STRING) merged in as "config" and the comment option as "comment" when it has none, else
+ * the file unchanged. Fails, naming the file and both sources and never a value, when the file has a different
+ * "config" or "comment", or has no "config" and the config string is not set. A 3.5.x configuration file takes
+ * nothing: its line must equal the config string, and it cannot carry the comment option. Returns the contents, the warnings for
  * the project file and its keys after the merge.
  */
 export function mergeConfigFile(
@@ -892,14 +955,17 @@ export function mergeConfigFile(
   contents: Buffer,
   props: ResolvedProps,
 ): { contents: Buffer; warnings: string[]; keys: string[] } {
-  const read = readConfigFile(label, contents, { requireConfig: props.accountId === undefined });
-  const source = accountIdSourceName(props);
+  const read = readConfigFile(label, contents, { requireConfig: props.configString === undefined });
+  const source = configStringSourceName(props);
   const failConflict = (key: string, other: string, hint = ''): never =>
     fail(
       `${label} has a "${key}" different from ${other}. Make them equal, or remove one of them${hint}.`,
     );
-  const eas = props.accountIdSource === 'env' ? ` (on EAS, ${ACCOUNT_ID_ENV} comes from the build profile's environment)` : '';
-  if (props.accountId !== undefined && read.config !== undefined && read.config !== props.accountId) {
+  const eas =
+    props.configStringSource === 'env' || props.configStringSource === 'legacyEnv'
+      ? ` (on EAS, ${configStringSourceLabel(props.configStringSource)} comes from the build profile's environment)`
+      : '';
+  if (props.configString !== undefined && read.config !== undefined && read.config !== props.configString) {
     failConflict('config', source, eas);
   }
   if (read.file === null) {
@@ -918,7 +984,7 @@ export function mergeConfigFile(
 
   // the keys the file lacks, "config" first, then "comment"
   const additions: [string, string][] = [];
-  if (props.accountId !== undefined && read.config === undefined) additions.push(['config', props.accountId]);
+  if (props.configString !== undefined && read.config === undefined) additions.push(['config', props.configString]);
   if (props.comment !== null && !('comment' in read.file)) additions.push(['comment', props.comment]);
   if (additions.length === 0) return { contents, warnings: read.warnings, keys: read.keys };
 
@@ -932,8 +998,8 @@ export function mergeConfigFile(
 }
 
 /**
- * The approov.config files of one platform, checked: the project's own files with the account ID and comment
- * options merged in (mergeConfigFile), and one generated from the account ID for the main source set or the app
+ * The approov.config files of one platform, checked: the project's own files with the config string and comment
+ * merged in (mergeConfigFile), and one generated from the config string for the main source set or the app
  * target when the project has no file there. On Android the root file is for the main source set; on iOS it is
  * for the app target. Returns the files and the warnings to report.
  */
@@ -962,11 +1028,11 @@ export function planConfigFiles(
     add(main, sources.root);
   }
   for (const [location, file] of Object.entries(sources[platform])) add(location, file);
-  // with only variant files, the account ID still gives the main source set or the app target a file, so a
+  // with only variant files, the config string still gives the main source set or the app target a file, so a
   // build without a file of its own is protected too
-  if (props.accountId !== undefined && !files.some((f) => f.location === main)) {
-    const label = `the ${CONFIG_FILE} generated from "accountId"`;
-    const contents = generateConfigFile(props.accountId, props.comment);
+  if (props.configString !== undefined && !files.some((f) => f.location === main)) {
+    const label = `the ${CONFIG_FILE} generated from ${configStringSourceName(props)}`;
+    const contents = generateConfigFile(props.configString, props.comment);
     const checked = validateConfigFile(label, contents);
     files.unshift({ location: main, label, contents, keys: checked.keys });
   }
@@ -1337,7 +1403,7 @@ export function modifyAppBuildGradle(src: string, props: ResolvedProps): string 
 export const PERMISSIONS = ['android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE'];
 
 /**
- * AndroidManifest.xml: the permissions the package needs. The account ID is in approov.config, so the
+ * AndroidManifest.xml: the permissions the package needs. The config string is in approov.config, so the
  * meta-data that once held it is removed when present.
  */
 export function modifyAndroidManifest(manifest: AndroidConfig.Manifest.AndroidManifest): AndroidConfig.Manifest.AndroidManifest {
@@ -1356,7 +1422,7 @@ function kotlinInit(): string[] {
   return [
     '// Approov: initialize the universal Android layer before React Native starts, from the approov.config',
     `// the ${pkg.name} config plugin put in the app's assets. A missing or invalid file`,
-    '// or a rejected account ID is logged and the app continues in bypass mode, without Approov protection.',
+    '// or a rejected config string is logged and the app continues in bypass mode, without Approov protection.',
     'try {',
     `  ${SVC}.initialize(this)`,
     '} catch (e: Exception) {',
@@ -1376,7 +1442,7 @@ function javaInit(): string[] {
   return [
     '// Approov: initialize the universal Android layer before React Native starts, from the approov.config',
     `// the ${pkg.name} config plugin put in the app's assets. A missing or invalid file`,
-    '// or a rejected account ID is logged and the app continues in bypass mode, without Approov protection.',
+    '// or a rejected config string is logged and the app continues in bypass mode, without Approov protection.',
     'try {',
     `  ${SVC}.initialize(this);`,
     '} catch (Exception e) {',
@@ -1409,7 +1475,7 @@ export function modifyMainApplication(src: string, language: string, props: Reso
 // ---------------------------------------------------------------------------------------------
 // iOS
 
-/** Info.plist: the account ID is in approov.config, so the keys that once held it are removed when present. */
+/** Info.plist: the config string is in approov.config, so the keys that once held it are removed when present. */
 export function modifyInfoPlist(plist: InfoPlist): InfoPlist {
   const out: InfoPlist = { ...plist };
   delete out[INFO_PLIST_ACCOUNT_ID];
@@ -1645,7 +1711,7 @@ function swiftInit(): string[] {
   return [
     '// Approov: initialize the universal iOS layer before React Native starts, from the approov.config',
     `// the ${pkg.name} config plugin added to the app bundle. A missing or invalid file`,
-    '// or a rejected account ID is logged and the app continues in bypass mode, without Approov protection.',
+    '// or a rejected config string is logged and the app continues in bypass mode, without Approov protection.',
     'do {',
     '  try ApproovService.initialize()',
     '} catch {',
@@ -1696,7 +1762,7 @@ export function modifyAppDelegate(src: string, language: string, props: Resolved
 const withApproov: ConfigPlugin<ApproovPluginProps | void> = (config, props) => {
   const projectRoot = (config as { _internal?: { projectRoot?: string } })._internal?.projectRoot ?? process.cwd();
   // the configuration is checked in the mods (assertConfigSource): reading the config must not need it
-  const resolved = resolveProps(props, process.env, projectRoot, { requireAccountId: false });
+  const resolved = resolveProps(props, process.env, projectRoot, { requireConfigString: false });
 
   config = withSettingsGradle(config, (c) => {
     checkGroovy(c.modResults.language, 'android/settings.gradle');
@@ -1707,7 +1773,7 @@ const withApproov: ConfigPlugin<ApproovPluginProps | void> = (config, props) => 
     checkGroovy(c.modResults.language, 'android/build.gradle');
     // once per prebuild for the platform: this mod runs once
     const local = localDevelopmentWarning('android', resolved, process.env, projectRoot);
-    if (local !== null) warn('android', [local]);
+    warn('android', [...resolved.deprecations, ...(local === null ? [] : [local])]);
     c.modResults.contents = modifyProjectBuildGradle(c.modResults.contents, resolved, c.modRequest.platformProjectRoot);
     return c;
   });
@@ -1733,7 +1799,7 @@ const withApproov: ConfigPlugin<ApproovPluginProps | void> = (config, props) => 
   ]);
   config = withAndroidManifest(config, (c) => {
     // only permissions and key removal: the configuration is checked by the MainApplication and dangerous mods,
-    // so that reading the config under introspection needs neither an account ID nor a file
+    // so that reading the config under introspection needs neither a config string nor a file
     assertNoLegacyPackage(c.modRequest.projectRoot);
     c.modResults = modifyAndroidManifest(c.modResults);
     return c;
@@ -1745,7 +1811,7 @@ const withApproov: ConfigPlugin<ApproovPluginProps | void> = (config, props) => 
   });
   config = withInfoPlist(config, (c) => {
     // only removes keys: the configuration is checked by the Xcode project and AppDelegate mods, so that
-    // reading the config under introspection needs neither an account ID nor a file
+    // reading the config under introspection needs neither a config string nor a file
     assertNoLegacyPackage(c.modRequest.projectRoot);
     c.modResults = modifyInfoPlist(c.modResults);
     return c;
@@ -1776,7 +1842,7 @@ const withApproov: ConfigPlugin<ApproovPluginProps | void> = (config, props) => 
   config = withPodfile(config, (c) => {
     // once per prebuild for the platform: this mod runs once
     const local = localDevelopmentWarning('ios', resolved, process.env, projectRoot);
-    if (local !== null) warn('ios', [local]);
+    warn('ios', [...resolved.deprecations, ...(local === null ? [] : [local])]);
     c.modResults.contents = modifyPodfile(c.modResults.contents, resolved, c.modRequest.platformProjectRoot);
     return c;
   });

@@ -24,7 +24,7 @@
  * The JavaScript API is in index.ts, which validates its arguments before calling this module, so the native
  * side receives only values it can pass on unchanged:
  * - an absent comment, prefix, header or definition is null, never "";
- * - a null account ID is the file form of initialize, which reads the bundled approov.config, and then the
+ * - a null config string is the file form of initialize, which reads the bundled approov.config, and then the
  *   comment is null too;
  * - a mutator name is one of CLOSE_FAILURE, ALWAYS_PROCEED and DEFAULT, or null;
  * - signing options are a validated object with the keys of SigningOptions in signing.ts;
@@ -38,7 +38,7 @@ import { TurboModuleRegistry } from 'react-native';
 
 export interface Spec extends TurboModule {
   // initialization and state
-  initialize(accountId: string | null, comment: string | null): Promise<void>;
+  initialize(configString: string | null, comment: string | null): Promise<void>;
   isApproovServiceEnabled(): Promise<boolean>;
   isApproovProtectionEnabled(): Promise<boolean>;
   isInterceptionInstalled(): Promise<boolean>;

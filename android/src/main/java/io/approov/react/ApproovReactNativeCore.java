@@ -54,7 +54,7 @@ import io.approov.service.android.ApproovServiceMutator;
  * calls after it. invalidate() shuts both down, after which such a call is rejected.
  * <p>
  * Errors: a failure is a rejection with the method name as its code (ApproovReactNativeErrors). Nothing
- * here logs or reports a token, a secure string, a signature or the account ID.
+ * here logs or reports a token, a secure string, a signature or the config string.
  */
 final class ApproovReactNativeCore {
     // logging tag
@@ -350,32 +350,32 @@ final class ApproovReactNativeCore {
     // ---- initialization and state ----
 
     /**
-     * Initializes Approov on the module's executor. A null account ID is the file form, which reads the bundled
-     * approov.config and takes the account ID and comment from it; otherwise the account ID and comment are
+     * Initializes Approov on the module's executor. A null config string is the file form, which reads the bundled
+     * approov.config and takes the config string and comment from it; otherwise the config string and comment are
      * passed on and the file is never read.
      *
-     * @param accountId is the Approov account ID, or null for the file form
+     * @param configString is the Approov config string, or null for the file form
      * @param comment is the comment, or null for none, and always null with the file form
      * @param reply is settled with null, or rejected with the type initialization
      */
-    void initialize(String accountId, String comment, Reply reply) {
+    void initialize(String configString, String comment, Reply reply) {
         direct("initialize", reply, () -> {
             // the file form takes the comment from approov.config
-            if ((accountId == null) && (comment != null))
-                throw new ApproovReactNativeErrors.ArgumentException("initialize: a comment needs an account ID, "
+            if ((configString == null) && (comment != null))
+                throw new ApproovReactNativeErrors.ArgumentException("initialize: a comment needs a config string, "
                         + "approov.config has its own");
             try {
-                if (accountId == null)
+                if (configString == null)
                     api.initialize(applicationContext);
                 else
-                    api.initialize(applicationContext, accountId, comment);
+                    api.initialize(applicationContext, configString, comment);
             } catch (IllegalStateException e) {
-                // the SDK refuses another account ID or comment once it is initialized
-                String used = (accountId == null) ? "which come from approov.config"
+                // the SDK refuses another config string or comment once it is initialized
+                String used = (configString == null) ? "which come from approov.config"
                         : ("which is " + ((comment == null) ? "null" : "set"));
                 log.e("initialize: the Approov SDK rejected the initialization from React Native: " + e.getMessage()
                         + ". Every initialize in the app (native code, the Expo config plugin, JavaScript) must use "
-                        + "the same account ID and the same comment, " + used + " here, and the app must not call "
+                        + "the same config string and the same comment, " + used + " here, and the app must not call "
                         + "Approov.initialize itself");
                 throw e;
             }
