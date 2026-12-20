@@ -24,8 +24,8 @@
  *
  * Initialize, then configure: await initialize (or let the native bootstrap of the Expo config plugin do it),
  * check isApproovServiceEnabled() and isApproovProtectionEnabled(), then make the configuration calls.
- * initialize() with no arguments, or with a null account ID, reads the bundled approov.config;
- * initialize(accountId, comment) does not.
+ * initialize() with no arguments, or with a null config string, reads the bundled approov.config;
+ * initialize(configString, comment) does not.
  */
 import Native from './NativeApproovReactNative';
 import { toApproovError } from './errors';
@@ -80,38 +80,38 @@ async function call<T>(method: string, run: () => Promise<T>): Promise<T> {
 
 let warnedGetMessageSignature = false;
 
-// the file form takes no comment and the explicit form a string account ID, so initialize(undefined, 'c') is a
+// the file form takes no comment and the explicit form a string config string, so initialize(undefined, 'c') is a
 // type error (and a TypeError at run time for untyped callers)
 /**
- * Initializes Approov. With no arguments, or a null account ID, it reads the approov.config file bundled in the
+ * Initializes Approov. With no arguments, or a null config string, it reads the approov.config file bundled in the
  * app (the Android assets, the iOS main bundle) and initializes with its config and comment; the other options in
- * the file are applied once, by the call that first initializes Approov. With an account ID, and an optional
+ * the file are applied once, by the call that first initializes Approov. With a config string, and an optional
  * comment, it initializes with those and never reads the file. Calling it again after Approov is initialized with the
  * same values, from JavaScript or natively, resolves at once and keeps the configuration.
  *
- * @param accountId is the Approov account ID, or null or left out to read approov.config
- * @param comment is the initialization comment, or null or absent for none, and only with an account ID
+ * @param configString is the Approov config string, or null or left out to read approov.config
+ * @param comment is the initialization comment, or null or absent for none, and only with a config string
  * @return a Promise that rejects with an ApproovError of type "initialization" if the SDK refuses the
  * values, or if approov.config is missing, unreadable, not valid or has no config
  */
-function initialize(accountId?: null): Promise<void>;
+function initialize(configString?: null): Promise<void>;
 /**
- * Initializes Approov with an account ID and an optional comment, never reading approov.config. Calling it again
+ * Initializes Approov with a config string and an optional comment, never reading approov.config. Calling it again
  * with the same values, from JavaScript or natively, resolves at once and keeps the configuration.
  *
- * @param accountId is the Approov account ID, or "" for bypass mode
+ * @param configString is the Approov config string, or "" for bypass mode
  * @param comment is the initialization comment, or null or absent for none
  * @return a Promise that rejects with an ApproovError of type "initialization" if the SDK refuses the values
  */
-function initialize(accountId: string, comment?: string | null): Promise<void>;
-async function initialize(accountId?: string | null, comment?: string | null): Promise<void> {
-  if (accountId === undefined || accountId === null) {
+function initialize(configString: string, comment?: string | null): Promise<void>;
+async function initialize(configString?: string | null, comment?: string | null): Promise<void> {
+  if (configString === undefined || configString === null) {
     // the file form, where the comment comes from approov.config
     if (comment !== undefined && comment !== null)
-      throw new TypeError('ApproovService.initialize: a comment needs an account ID, approov.config has its own');
+      throw new TypeError('ApproovService.initialize: a comment needs a config string, approov.config has its own');
     return call('initialize', () => Native.initialize(null, null));
   }
-  const id = requireString('initialize', 'accountId', accountId);
+  const id = requireString('initialize', 'configString', configString);
   const c = optionalString('initialize', 'comment', comment);
   return call('initialize', () => Native.initialize(id, c));
 }
@@ -122,7 +122,7 @@ export const ApproovService = {
   isApproovServiceEnabled(): Promise<boolean> {
     return call('isApproovServiceEnabled', () => Native.isApproovServiceEnabled());
   },
-  /** Whether Approov protects requests (initialized with a valid account ID). */
+  /** Whether Approov protects requests (initialized with a valid config string). */
   isApproovProtectionEnabled(): Promise<boolean> {
     return call('isApproovProtectionEnabled', () => Native.isApproovProtectionEnabled());
   },
@@ -297,8 +297,8 @@ export const ApproovService = {
   /**
    * Stores approov.config options that apply over the bundled approov.config from the next launch, such as options
    * delivered with an over-the-air update. Nothing changes in the running process: the options are
-   * applied by the file form of initialize (initialize() with no account ID, or the native initialization of the
-   * Expo config plugin) at the next launch, and never by initialize(accountId, comment). Each key replaces the same
+   * applied by the file form of initialize (initialize() with no config string, or the native initialization of the
+   * Expo config plugin) at the next launch, and never by initialize(configString, comment). Each key replaces the same
    * key of the bundled file whole, so a list or object replaces the bundled one. Every key is allowed but config,
    * comment and devKey; a known key with a bad value rejects and nothing is stored, while an unknown key is stored
    * and ignored when applied. The options are dropped at the first launch after the app version or the bundled

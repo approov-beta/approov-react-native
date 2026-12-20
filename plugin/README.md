@@ -7,7 +7,7 @@ Each request that your app sends to a domain you added to Approov then carries a
 - On Android, the `io.approov.gradle` build plugin covers OkHttp, `HttpsURLConnection`, Volley and Cronet (react-native-nitro-fetch included).
 - On iOS, the package covers each `URLSession` that the app creates, except background sessions. The package installs its interception when it loads, so this includes the sessions created before initialization.
 
-The plugin targets the 3.7.0 universal packages: `io.approov:service.android` with its Gradle plugin, and `approov-service-ios`. The plugin is part of `@approov/approov-react-native`, the Approov Package for React Native, which uses those packages. The READMEs of those packages tell what the packages do after installation. This page tells only what the plugin adds and how to set up the plugin. The plugin configures Approov only through `approov.config`: your own file, or a file that it generates from your account ID (see [configuration](#configuration)).
+The plugin targets the 3.7.0 universal packages: `io.approov:service.android` with its Gradle plugin, and `approov-service-ios`. The plugin is part of `@approov/approov-react-native`, the Approov Package for React Native, which uses those packages. The READMEs of those packages tell what the packages do after installation. This page tells only what the plugin adds and how to set up the plugin. The plugin configures Approov only through `approov.config`: your own file, or a file that it generates from your Approov config string (see [configuration](#configuration)).
 
 ## REQUIREMENTS
 
@@ -27,13 +27,13 @@ npx expo install @approov/approov-react-native
 
 The plugin loads `expo/config-plugins`, which each Expo app has through its `expo` dependency. The plugin does not need a hoisted `@expo/config-plugins`. Thus it works with npm, Yarn classic, Yarn berry (including Plug'n'Play) and pnpm (isolated `node_modules`). `expo` is an optional peer dependency (`>=55.0.0`). Thus a bare React Native app that does not use Expo does not have to install it.
 
-Add the plugin with your Approov account ID to `app.json`:
+Add the plugin with your config string to `app.json`:
 
 ```json
 {
   "expo": {
     "plugins": [
-      ["@approov/approov-react-native", { "accountId": "<your-approov-account-id>" }]
+      ["@approov/approov-react-native", { "configString": "<your-approov-config-string>" }]
     ]
   }
 }
@@ -48,8 +48,8 @@ export default ({ config }) => ({
     [
       '@approov/approov-react-native',
       {
-        // your Approov account ID, from your onboarding email or "approov sdk -getConfigString"
-        accountId: '<your-approov-account-id>',
+        // your Approov config string, from your onboarding email or "approov sdk -getConfigString"
+        configString: '<your-approov-config-string>',
       },
     ],
   ],
@@ -62,32 +62,34 @@ Then generate the native projects:
 npx expo prebuild
 ```
 
-Your account ID is in your onboarding email. The Approov CLI also gives it at any time (the CLI calls it the SDK config string):
+The config string is in your onboarding email. The Approov CLI also gives it at any time:
 
 ```sh
 approov sdk -getConfigString
 ```
 
-It looks like `#your-account#p6nZ...=`. It is the same for each app in your account and is not a secret. Thus you can keep it in your app config and in source control. To keep it out of the config, do not set `accountId`. Set the `APPROOV_ACCOUNT_ID` environment variable when you run `expo prebuild`. In both cases, the full value must arrive intact, punctuation included. To also set options, put them in an `approov.config` in the project and do not put `config` in that file. The plugin adds the account ID to each `approov.config` that it writes (see [configuration](#configuration)).
+It looks like `#your-account#p6nZ...=`. It is the same for each app in your account and is not a secret. Thus you can keep it in your app config and in source control. To keep it out of the config, do not set `configString`. Set the `APPROOV_CONFIG_STRING` environment variable when you run `expo prebuild`. In both cases, the full value must arrive intact, punctuation included. To also set options, put them in an `approov.config` in the project and do not put `config` in that file. The plugin adds the config string to each `approov.config` that it writes (see [configuration](#configuration)).
+
+`accountId` and `APPROOV_ACCOUNT_ID` are the deprecated names of `configString` and `APPROOV_CONFIG_STRING`. They still work, and prebuild writes a deprecation warning. The plugin reads `APPROOV_ACCOUNT_ID` only when `APPROOV_CONFIG_STRING` is not set. Prebuild fails when `configString` and `accountId` have different values.
 
 ## OPTIONS
 
 | Option | Default | What it does |
 | :--- | :--- | :--- |
-| `accountId` | the `APPROOV_ACCOUNT_ID` environment variable at prebuild | Your Approov account ID. It is the `config` of each `approov.config` that the plugin writes. The plugin adds it to each of your files that has no `config`. If the project has no file, the plugin puts it in the file that it generates. The plugin removes whitespace before and after the value. While `nativeInitialize` is true, prebuild fails if there is no account ID and no `approov.config`. Prebuild fails if a file has a different `config` (see [configuration](#configuration)). |
+| `configString` | the `APPROOV_CONFIG_STRING` environment variable at prebuild | Your config string. It is the `config` of each `approov.config` that the plugin writes. The plugin adds it to each of your files that has no `config`. If the project has no file, the plugin puts it in the file that it generates. The plugin removes whitespace before and after the value. While `nativeInitialize` is true, prebuild fails if there is no config string and no `approov.config`. Prebuild fails if a file has a different `config` (see [configuration](#configuration)). |
 | `comment` | none | The initialization comment. The plugin gives it to the Approov SDK unchanged, for example `options:...` startup flags (see [SDK initialization options](https://docs.approov.io/direct-sdk-integration/initialization-options/#sdk-initialization-options)). The plugin adds it to each of your `approov.config` files that has no `comment`, or to the generated file. An empty string is a comment. It is different from no comment. The plugin rejects control characters. Prebuild fails if a file has a different `comment`. A 3.5.x file cannot take a comment. |
 | `nativeInitialize` | `true` | Inserts the guarded native initialization in `MainApplication` and the Swift `AppDelegate`. With `false`, the plugin still adds the packages, the permissions and the `approov.config` (if there is one). Your app then initializes from JavaScript. |
-| `android.version` | `3.7.1-beta.1` | The version of both `io.approov:service.android` and the Gradle plugin `io.approov:service.android-gradle-plugin`. They are released together and must agree. Thus one option sets both. Only an exact version. The plugin rejects `+` and `latest.`. |
+| `android.version` | `3.7.2-beta.1` | The version of both `io.approov:service.android` and the Gradle plugin `io.approov:service.android-gradle-plugin`. They are released together and must agree. Thus one option sets both. Only an exact version. The plugin rejects `+` and `latest.`. |
 | `android.repositories` | `["mavenCentral"]` | The source of both artifacts: `mavenCentral`, `mavenLocal`, `google`, `gradlePluginPortal`, an `https://` URL, or a local Maven repository directory (relative to the project root). A directory in the project is supported, and the plugin gives no warning for it. An example is a committed vendor folder (see [installing from a vendor folder](#installing-from-a-vendor-folder)). A directory outside the project is only for local development. `mavenLocal`, URL and directory repositories are limited to the group `io.approov`. The plugin does not add again a `mavenCentral`, `google` or `gradlePluginPortal` that the template already has. |
 | `android.gradlePluginPath` | none | Only for local development. An `approov-gradle-plugin` source directory. The plugin includes it in the build with `includeBuild`, in place of the published Gradle plugin. |
 | `android.cronetDependencyPackages` | the default of the Gradle plugin, `["com.margelo.nitro.nitrofetch"]` | Dependency packages whose Cronet engine creation the Gradle plugin protects. `[]` limits the protection to the classes of your app. |
 | `android.sdkVersion` | none | Only for local development. The exact version of `io.approov:approov-android-sdk`, the Approov SDK, in each module. The plugin sets it with a dependency substitution in `android/build.gradle`. It replaces the version that `io.approov:service.android` depends on. Example: a version installed in Maven Local, with `mavenLocal` in `android.repositories`. Only an exact version. The plugin rejects `+` and `latest.`. |
-| `ios.version` | `3.7.1-beta.1` | The git tag of `approov-service-ios`. Do not use together with `ios.podPath`. |
+| `ios.version` | `3.7.2-beta.1` | The git tag of `approov-service-ios`. Do not use together with `ios.podPath`. |
 | `ios.sdkVersion` | `3.7.0` | The git tag of `approov-ios-sdk`, the Approov SDK pod that the iOS package depends on. It must agree with the podspec of the iOS package. For `approov-service-ios` 3.7.0, the podspec requires exactly `3.7.0`. If the tag does not agree, `pod install` fails. Do not use together with `ios.sdkPodPath`. |
 | `ios.podPath` | none | An `approov-service-ios` folder (with its podspec). The plugin uses it as a `:path` pod, in place of the GitHub tag. A folder in the project is supported, and the plugin gives no warning for it. An example is a committed vendor folder (see [installing from a vendor folder](#installing-from-a-vendor-folder)). A path outside the project is only for local development. |
 | `ios.sdkPodPath` | none | Only for local development. An `approov-ios-sdk` directory (with `approov-ios-sdk.podspec`). The plugin uses it as a `:path` pod, in place of the GitHub tag. The plugin reads the version of the pod from that podspec (a literal `version`). If the plugin cannot read it, prebuild fails. The plugin sets `ENV['APPROOV_IOS_SDK_VERSION']` to this version at the top of the Podfile. The `approov-service-ios` 3.7.0 podspec reads that variable for its SDK version. Thus `pod install` resolves the iOS package against the local SDK. After you change the version of the local SDK, `pod install` may keep a cached podspec. Then run `pod install --repo-update` or `pod cache clean approov-ios-sdk`, or prebuild with `--clean`. Do not use together with `ios.sdkVersion`. |
 
-Unknown options and malformed values make the prebuild and `expo config` fail, with a message that names the option. The plugin checks the account ID and `approov.config` only when it generates native files. Thus `expo config`, `expo start`, EAS Update and the `expo-constants` build step work without them.
+Unknown options and malformed values make the prebuild and `expo config` fail, with a message that names the option. The plugin checks the config string and `approov.config` only when it generates native files. Thus `expo config`, `expo start`, EAS Update and the `expo-constants` build step work without them.
 
 The plugin applies the local development options only when you set them. A path that does not exist makes the config fail. If you set local development options, prebuild writes a warning once for each platform, and names each option that is set: `android.sdkVersion`, `android.gradlePluginPath`, a `mavenLocal` or directory repository, `ios.podPath`, `ios.sdkPodPath`. When `EAS_BUILD` is set, the warning says this explicitly. The warning does not make the build fail.
 
@@ -110,7 +112,7 @@ Each insertion is between `@generated begin approov-...` and `@generated end app
 | `ios/approov/<Target>/approov.config` and the Xcode project | The `approov.config` for each target, added to the Copy Bundle Resources of the target in an `approov` group. |
 | `AppDelegate.swift` | `import ApproovService` and the guarded initialization as the first statements of `application(_:didFinishLaunchingWithOptions:)` |
 
-The plugin copies your `approov.config` files byte for byte. It adds `config` and `comment` from the options to a file that does not have them (see [configuration](#configuration)). Generated and merged files are JSON. Thus the account ID and comment reach the app exactly as you configured them. The plugin never writes the account ID into source code.
+The plugin copies your `approov.config` files byte for byte. It adds `config` and `comment` from the options to a file that does not have them (see [configuration](#configuration)). Generated and merged files are JSON. Thus the config string and comment reach the app exactly as you configured them. The plugin never writes the config string into source code.
 
 The plugin records the files that it wrote, copied, merged or generated, with a hash of each. The records are in `android/.approov-config-files.json` and `ios/.approov-config-files.json`.
 
@@ -155,9 +157,9 @@ Each other module that calls `await()` from `expo-modules-core` has the same ris
 Initialization fails in these cases:
 
 - The file is missing, the package cannot read it, or it is not valid.
-- The account ID in the file is not complete and unaltered. The Approov SDK then rejects it.
+- The config string in the file is not complete and unaltered. The Approov SDK then rejects it.
 
-In these cases, the code logs the problem (only the class of the exception, never a value). Then it initializes with an empty account ID. The app starts in **bypass mode**, without Approov protection, and your backend stays the enforcement point. Then the code logs both state flags. Look for this line:
+In these cases, the code logs the problem (only the class of the exception, never a value). Then it initializes with an empty config string. The app starts in **bypass mode**, without Approov protection, and your backend stays the enforcement point. Then the code logs both state flags. Look for this line:
 
 ```
 ApproovInit: Approov service enabled=true protection enabled=true
@@ -165,9 +167,9 @@ ApproovInit: Approov service enabled=true protection enabled=true
 
 `protection enabled=false` means bypass mode. The native initialization applies the options in `approov.config` and nothing else.
 
-**JavaScript as well.** One app process has one Approov service state. It does not matter which language calls `initialize`. With the plugin, call `ApproovService.initialize()` from JavaScript with no account ID. This is the file form, which reads the same `approov.config`. Thus, after the native initialization, it resolves immediately and changes nothing. Both flags are already true, and the package keeps the configuration. After `await ApproovService.initialize()`, the app configures Approov from JavaScript.
+**JavaScript as well.** One app process has one Approov service state. It does not matter which language calls `initialize`. With the plugin, call `ApproovService.initialize()` from JavaScript with no config string. This is the file form, which reads the same `approov.config`. Thus, after the native initialization, it resolves immediately and changes nothing. Both flags are already true, and the package keeps the configuration. After `await ApproovService.initialize()`, the app configures Approov from JavaScript.
 
-An explicit account ID and comment also work, but they must then agree exactly with `approov.config`. The Approov SDK rejects a different account ID or comment, including no comment against an empty comment. The error reaches the second caller as a rejected promise, and the native initialization stays in effect. Thus a rejection here does not mean that Approov is off. Check the protection state before you block requests because of the rejection.
+An explicit config string and comment also work, but they must then agree exactly with `approov.config`. The Approov SDK rejects a different config string or comment, including no comment against an empty comment. The error reaches the second caller as a rejected promise, and the native initialization stays in effect. Thus a rejection here does not mean that Approov is off. Check the protection state before you block requests because of the rejection.
 
 **JavaScript only.** With `nativeInitialize: false`, nothing is initialized natively. Do these steps:
 
@@ -175,21 +177,21 @@ An explicit account ID and comment also work, but they must then agree exactly w
 2. Await it.
 3. Configure.
 
-A request made before `initialize` goes out without Approov protection. `initialize()` with no account ID reads the `approov.config` that the plugin still writes.
+A request made before `initialize` goes out without Approov protection. `initialize()` with no config string reads the `approov.config` that the plugin still writes.
 
 ## CONFIGURATION
 
-The plugin configures Approov only through `approov.config`. This is a JSON file that the universal packages read when they are initialized without an account ID. It names the account ID (`config`). Optionally, it also names the comment and the settings to apply at that initialization. Thus these settings are in force before the first request:
+The plugin configures Approov only through `approov.config`. This is a JSON file that the universal packages read when they are initialized without a config string. It names the config string (`config`). Optionally, it also names the comment and the settings to apply at that initialization. Thus these settings are in force before the first request:
 
 ```json
 {
-  "config": "<your-approov-account-id>",
+  "config": "<your-approov-config-string>",
   "tokenHeader": { "name": "Authorization", "prefix": "Bearer " },
   "logLevel": "INFO"
 }
 ```
 
-The keys are `config`, `comment`, `devKey`, `tokenHeader`, `traceIDHeader`, `statusHeader`, `bindingHeader`, `mutator`, `messageSigning`, `logLevel`, `substitutionHeaders`, `substitutionQueryParams` and `exclusionURLRegexes`. Their names come from the setters. With `"mutator": "CLOSE_FAILURE"`, the package fails a request to a protected domain when its token fetch fails. `"messageSigning": false` turns off message signing, which is on by default. The [key table in REFERENCE.md](../REFERENCE.md#approovconfig) describes each key. A 3.5.x `approov.config` (only the account ID on its first line that is not blank) continues to work, without options.
+The keys are `config`, `comment`, `devKey`, `tokenHeader`, `traceIDHeader`, `statusHeader`, `bindingHeader`, `mutator`, `messageSigning`, `logLevel`, `substitutionHeaders`, `substitutionQueryParams` and `exclusionURLRegexes`. Their names come from the setters. With `"mutator": "CLOSE_FAILURE"`, the package fails a request to a protected domain when its token fetch fails. `"messageSigning": false` turns off message signing, which is on by default. The [key table in REFERENCE.md](../REFERENCE.md#approovconfig) describes each key. A 3.5.x `approov.config` (only the config string on its first line that is not blank) continues to work, without options.
 
 The plugin takes the file from these locations, for each platform:
 
@@ -201,20 +203,20 @@ The plugin takes the file from these locations, for each platform:
   - Source set names are case-sensitive and start with a lowercase letter (`debug`, `freeDebug`). Prebuild fails on all other names. Prebuild also fails on a name that is different from `main`, or from a directory in `android/app/src/`, only in case.
   - Prebuild writes a warning for a variant directory without `approov.config`.
   - Keep a `devKey` only in the file of a development variant. A `devKey` in the root file ships in release builds, and the plugin writes a warning.
-- A generated file. This applies when `accountId` or `APPROOV_ACCOUNT_ID` is set, and there is no file for `main` or the app target (no root file, no `approov/android/main/` or `approov/ios/<AppTarget>/`). Then the plugin generates `{"config": ..., "comment": ...}` there. It also does this when variants have their own files. Thus a build without its own file is also protected. Without the account ID and with only variant files, `main` and the app target receive no file. Then the plugin writes a warning that such a build initializes in bypass mode.
+- A generated file. This applies when `configString` or `APPROOV_CONFIG_STRING` is set, and there is no file for `main` or the app target (no root file, no `approov/android/main/` or `approov/ios/<AppTarget>/`). Then the plugin generates `{"config": ..., "comment": ...}` there. It also does this when variants have their own files. Thus a build without its own file is also protected. Without the config string and with only variant files, `main` and the app target receive no file. Then the plugin writes a warning that such a build initializes in bypass mode.
 
 In each file that the plugin writes for either platform, the plugin adds these keys:
 
-- `"config"`, when `accountId` or `APPROOV_ACCOUNT_ID` is set and the file has no `config`
+- `"config"`, when `configString` or `APPROOV_CONFIG_STRING` is set and the file has no `config`
 - `"comment"`, when `comment` is set and the file has no `comment`
 
 The added keys come first. The plugin keeps the rest of the file as you wrote it, unknown keys included. The plugin uses unchanged a file whose `config` or `comment` is equal to the option.
 
 These files make the prebuild fail:
 
-- A file whose `config` is different from the account ID, or whose `comment` is different from the `comment` option. The message names the file and the option or environment variable, never the values.
-- A 3.5.x file that does not agree with the options. A 3.5.x file takes nothing. Its line must be equal to the account ID, and it cannot take the `comment` option.
-- A file without `config`, when the account ID is not set.
+- A file whose `config` is different from the config string, or whose `comment` is different from the `comment` option. The message names the file and the option or environment variable, never the values.
+- A 3.5.x file that does not agree with the options. A 3.5.x file takes nothing. Its line must be equal to the config string, and it cannot take the `comment` option.
+- A file without `config`, when the config string is not set.
 - A root file together with `approov/android/main/` or the own file of the app target. These are two files for one location.
 
 The prebuild checks each file as strictly as the universal packages read it. It fails on these problems, and names the file and the cause but never its content:
@@ -230,7 +232,7 @@ The prebuild writes a warning for an unknown key, also in `tokenHeader`. It also
 
 The build configurations in one iOS target share its resources. Thus they share one `approov.config`. Give each variant its own target, or copy the file in a Run Script build phase of your own.
 
-Your app makes the settings that `approov.config` does not hold after initialization, from JavaScript or natively. An example is the stale protection refresh period on Android. From JavaScript, await `initialize()` with no account ID, and configure immediately after it. This call reads the same `approov.config`. It resolves immediately when the native initialization already ran.
+Your app makes the settings that `approov.config` does not hold after initialization, from JavaScript or natively. An example is the stale protection refresh period on Android. From JavaScript, await `initialize()` with no config string, and configure immediately after it. This call reads the same `approov.config`. It resolves immediately when the native initialization already ran.
 
 ```js
 import { ApproovService } from '@approov/approov-react-native';
@@ -264,7 +266,7 @@ Put in `approov.config` the settings that startup requests need. Configure the o
 
 The JavaScript API of the package, `ApproovService`, configures Approov after the native initialization of the plugin. Do these steps:
 
-1. Await `initialize()` with no account ID. It reads the same `approov.config` and resolves immediately.
+1. Await `initialize()` with no config string. It reads the same `approov.config` and resolves immediately.
 2. Make your configuration calls.
 
 Each method is in the [REFERENCE.md](../REFERENCE.md) of the package. The order of initialization and configuration is in [ADVANCED.md](../ADVANCED.md#initialize-then-configure). Native configuration through the `ApproovService` of the universal packages also works. Both sides share one configuration.
@@ -273,11 +275,11 @@ Each method is in the [REFERENCE.md](../REFERENCE.md) of the package. The order 
 
 - EAS Build runs `expo prebuild` on its servers. Thus the configuration must be available there. Do one of these:
   - Commit `approov.config` (and `approov/`) to the project.
-  - Keep `accountId` in the app config.
-  - Define `APPROOV_ACCOUNT_ID` as an EAS environment variable for the build profile.
-- The recommended setup: define `APPROOV_ACCOUNT_ID` for each build profile. For example, use a development account for `development` and your production account for `production`. Commit the settings that the profiles share in an `approov.config` without `config`. The plugin adds the account ID of each profile to that file. The build fails at prebuild if a committed file has a `config` that is different from the `APPROOV_ACCOUNT_ID` of the profile. A broken `approov.config` also makes the build fail.
+  - Keep `configString` in the app config.
+  - Define `APPROOV_CONFIG_STRING` as an EAS environment variable for the build profile.
+- The recommended setup: define `APPROOV_CONFIG_STRING` for each build profile. For example, use a development account for `development` and your production account for `production`. Commit the settings that the profiles share in an `approov.config` without `config`. The plugin adds the config string of each profile to that file. The build fails at prebuild if a committed file has a `config` that is different from the `APPROOV_CONFIG_STRING` of the profile. A broken `approov.config` also makes the build fail.
 - EAS fetches the published artifacts. `android.version` must be on Maven Central, and the `ios.version` and `ios.sdkVersion` tags must be on GitHub. The local development options do not work on EAS, unless what they name is committed in the project. These options are `mavenLocal`, directory repositories, `-local` versions, `android.sdkVersion` with an SDK only in Maven Local, `android.gradlePluginPath`, `ios.podPath` and `ios.sdkPodPath`. A directory repository or `ios.podPath` in the project root is committed with the project and works on EAS.
-- EAS Update needs no account ID. Native initialization ships with the binary.
+- EAS Update needs no config string. Native initialization ships with the binary.
 
 ## INSTALLING FROM A VENDOR FOLDER
 
@@ -326,16 +328,18 @@ The paths point to the folder in your project. Thus prebuild writes no warning a
 
 | Symptom | Cause and fix |
 | :--- | :--- |
-| prebuild: `the Approov account ID is missing` | Do one of these: add `approov.config` to the project root (or for each variant of that platform). Set `accountId`. Set `APPROOV_ACCOUNT_ID` for the prebuild (on EAS, as an EAS environment variable). Set `nativeInitialize: false`. |
-| prebuild: `approov.config has a "config" different from ...` or `has a "comment" different from ...` | The file does not agree with the option or environment variable that the message names. Make them equal, or remove one. Usually, remove `config` from the file. Then the account ID comes from `accountId` or `APPROOV_ACCOUNT_ID` (on EAS, from the environment of the build profile). |
+| prebuild: `the Approov config string is missing` | Do one of these: add `approov.config` to the project root (or for each variant of that platform). Set `configString`. Set `APPROOV_CONFIG_STRING` for the prebuild (on EAS, as an EAS environment variable). Set `nativeInitialize: false`. |
+| prebuild: `approov.config has a "config" different from ...` or `has a "comment" different from ...` | The file does not agree with the option or environment variable that the message names. Make them equal, or remove one. Usually, remove `config` from the file. Then the config string comes from `configString` or `APPROOV_CONFIG_STRING` (on EAS, from the environment of the build profile). |
 | prebuild: `approov.config is a 3.5.x configuration file, which has no "comment"` | Write the file as JSON, `{"config": ...}`, so that the plugin can add the `comment` option. Or remove the option. |
-| prebuild: `approov.config is not valid JSON`, `has the key ... twice`, `has no "config"`, `has a wrong type for ...` | Fix the file that the message names. A file without `config` needs `accountId` or `APPROOV_ACCOUNT_ID`. |
+| prebuild: `approov.config is not valid JSON`, `has the key ... twice`, `has no "config"`, `has a wrong type for ...` | Fix the file that the message names. A file without `config` needs `configString` or `APPROOV_CONFIG_STRING`. |
 | prebuild: `... was changed after the plugin wrote it` | Somebody edited a file that the plugin wrote under `android/` or `ios/`. Make the change in the `approov.config` of the project, and remove the edited file. |
 | prebuild: `the Xcode project has no target` | Rename `approov/ios/<Target>/` to a target that exists. |
 | prebuild: `... exists and was not written by the plugin` | An `approov.config` with different content was put manually where the plugin writes. Remove it, or remove the source. |
 | prebuild: `the Xcode target ... already has an approov.config resource` | A resource from the 3.5.x layout. Remove it from the target and move its content to the `approov.config` of the project. |
 | prebuild: `... is not a Gradle source set name` or `differs ... only in case` | Rename the directory under `approov/android/` to the exact, case-sensitive source set name. |
-| prebuild: `"accountId" is still the placeholder` | Replace `<your-approov-account-id>` with your account ID. |
+| prebuild: `"configString" is still the placeholder` | Replace `<your-approov-config-string>` with your config string. |
+| prebuild warning: `the "accountId" option is deprecated` or `the APPROOV_ACCOUNT_ID environment variable is deprecated` | Rename the option to `configString`, or the environment variable to `APPROOV_CONFIG_STRING`. |
+| prebuild: `"configString" and the deprecated "accountId" have different values` | Remove `accountId`. |
 | prebuild: `unterminated generated block` | Somebody edited a generated block manually. Run `npx expo prebuild --clean`. |
 | Gradle: `Approov version mismatch` | Something in the app resolves a version of `io.approov:service.android` that is different from `android.version`. Make the versions agree. |
 | `pod install` cannot find a tag | No published tag matches `ios.version` or `ios.sdkVersion`. Set a published version. For local development, use `ios.podPath` or `ios.sdkPodPath`. |
@@ -344,6 +348,6 @@ The paths point to the folder in your project. Thus prebuild writes no warning a
 | iOS debug build of an Expo development client: `isInterceptionInstalled()` is false, and the log says `EXRequestInterceptorProtocol` is ahead of `ApproovURLProtocol` | Only in debug builds, the Expo network inspector puts its own `URLProtocol` in front of the Approov `URLProtocol` when a project loads. Requests are still protected, and release builds return true. In debug builds, do not make app behaviour depend on this value. See [development builds](../ADVANCED.md#development-builds-and-development-servers). |
 | prebuild warning: `local development option set` or `local development options set` | One of the local development options is in the app config. Remove it before a production or EAS build. |
 | Duplicate classes, or two Approov layers that write logs | `@approov/approov-service-react-native` (the 3.5.x package) is still installed. Remove it. |
-| Log: `Approov initialization failed (<exception class>)` | `approov.config` is missing from this build (a variant without its own file), or its account ID did not reach the SDK intact. Compare the file with the output of `approov sdk -getConfigString`, and run prebuild again. The app is in bypass mode. |
-| JavaScript `initialize` rejected after a native initialization | The account ID or comment is different from the one that the plugin used. See [initialization](#initialization). |
+| Log: `Approov initialization failed (<exception class>)` | `approov.config` is missing from this build (a variant without its own file), or its config string did not reach the SDK intact. Compare the file with the output of `approov sdk -getConfigString`, and run prebuild again. The app is in bypass mode. |
+| JavaScript `initialize` rejected after a native initialization | The config string or comment is different from the one that the plugin used. See [initialization](#initialization). |
 | A startup request went out with a placeholder, the default token header, or signatures that your configuration turns off | The package processed the request before your configuration call ran. Thus the request used the defaults. Put that setting in `approov.config` (see [configuration](#configuration)). |

@@ -9,7 +9,7 @@
 ![Approov SDK](https://img.shields.io/badge/Approov%20SDK-3.7.0-0A66C2)
 ![Message Signing](https://img.shields.io/badge/Message%20Signing-RFC%209421-1f6feb)
 
-This package is the client API of Approov for React Native apps. After you initialize it with your Approov account ID, each request that your app sends to a protected domain carries an Approov token. A protected domain is an API domain that you added to [Approov](https://www.approov.io). The token is proof of attestation, and your backend verifies it. A valid token shows that the request came from a genuine, unmodified copy of your app.
+This package is the client API of Approov for React Native apps. After you initialize it with your Approov config string, each request that your app sends to a protected domain carries an Approov token. A protected domain is an API domain that you added to [Approov](https://www.approov.io). The token is proof of attestation, and your backend verifies it. A valid token shows that the request came from a genuine, unmodified copy of your app.
 
 The package also signs each request that carries a token, and validates the connection to each protected domain. It validates the connection against the Managed Trust Roots Approov maintains for your account, or against the certificate public keys configured for the domain.
 
@@ -23,13 +23,13 @@ You need:
 - Expo SDK 55 or later, when the app uses Expo. Expo is optional.
 - Android 6.0 (API 23) or later, and Android Gradle Plugin 8.6 or later.
 - iOS 15 or later, Xcode 16 or later, and CocoaPods.
-- an Approov account, and its [account ID](#your-account-id)
+- an Approov account, and its [config string](#initializing)
 - your API domains [added to Approov](https://approov.io/docs/latest/approov-usage-documentation/#managing-api-domains)
 
 Then do these steps:
 
 1. [Add the dependency](#adding-the-dependency).
-2. [Initialize](#initializing) the package with your account ID.
+2. [Initialize](#initializing) the package with your config string.
 3. [Make your requests](#making-requests) as you do now.
 4. [Look in the debug log](ADVANCED.md#diagnostics) to see the result of each token fetch.
 5. [Register your app and verify tokens on your backend](#next-steps). Until your backend verifies the token, your API is not protected.
@@ -44,12 +44,12 @@ npm install @approov/approov-react-native
 
 The package has no runtime dependencies of its own. It brings the universal Approov package for each platform, and with it the Approov SDK.
 
-**Expo.** Add the config plugin with your account ID and run `npx expo prebuild`. The plugin adds these items to the generated projects:
+**Expo.** Add the config plugin with your config string and run `npx expo prebuild`. The plugin adds these items to the generated projects:
 
 - the universal Android library and its Gradle plugin
 - the universal iOS pod
 - the network permissions
-- an `approov.config` (your own, or one generated from your account ID)
+- an `approov.config` (your own, or one generated from your config string)
 
 The plugin also initializes Approov natively from the `approov.config`. Each option is in [plugin/README.md](plugin/README.md).
 
@@ -57,7 +57,7 @@ The plugin also initializes Approov natively from the `approov.config`. Each opt
 {
   "expo": {
     "plugins": [
-      ["@approov/approov-react-native", { "accountId": "<your-approov-account-id>" }]
+      ["@approov/approov-react-native", { "configString": "<your-approov-config-string>" }]
     ]
   }
 }
@@ -75,52 +75,26 @@ The exact lines are in [what the plugin changes](plugin/README.md#what-the-plugi
 
 ## INITIALIZING
 
-Initialize once, as early as possible. Read the protection state before you treat Approov as active:
+Initialize once, as early as possible, before the app makes protected requests:
 
 ```ts
-import { ApproovService, isApproovError } from '@approov/approov-react-native';
+import { ApproovService } from '@approov/approov-react-native';
 
-// your Approov account ID, from your onboarding email or `approov sdk -getConfigString`
-const APPROOV_ACCOUNT_ID = '<your-approov-account-id>';
-
-export async function startApproov(sessionId: string): Promise<void> {
-  try {
-    await ApproovService.initialize(APPROOV_ACCOUNT_ID);
-  } catch (e) {
-    // the account ID did not reach the app intact: continue without Approov protection, so requests
-    // go out as they would without Approov and your backend stays the enforcement point
-    console.warn(`Approov not started (session ${sessionId}): ${isApproovError(e) ? e.message : String(e)}`);
-    await ApproovService.initialize('');
-  }
-  if ((await ApproovService.isApproovServiceEnabled()) && (await ApproovService.isApproovProtectionEnabled())) {
-    // ties this install together across your app logs, your backend and Approov's metrics
-    console.log(`Approov device ID ${await ApproovService.getDeviceID()} (session ${sessionId})`);
-  }
-
-  // then configure, before the app makes protected requests; only the settings your app uses, for example:
-  // await ApproovService.setTokenHeader('Authorization', 'Bearer ');
-}
+// your Approov config string, from your onboarding email or "approov sdk -getConfigString"
+await ApproovService.initialize('<your-approov-config-string>');
+// then configure, for example:
+// await ApproovService.setTokenHeader('Authorization', 'Bearer ');
 ```
 
-About this example:
+The package sends a request made before `initialize` without Approov protection. If the config string is damaged, `initialize` rejects with an `ApproovError` of type `initialization`. [Handling a failed initialize](ADVANCED.md#handling-a-failed-initialize) shows how the app can log the error and continue.
 
-- `initialize` rejects only when the account ID does not reach it complete and unaltered. The `catch` block then starts [bypass mode](ADVANCED.md#bypass-initialization) with `initialize('')`. In bypass mode, requests go out without Approov protection.
-- Logging the device ID is optional. `sessionId` is any identifier that your app already uses to correlate its logs.
-- Make your configuration calls after `initialize`, before the app makes protected requests. See [initialize, then configure](ADVANCED.md#initialize-then-configure).
+The config string is in your onboarding email, and `approov sdk -getConfigString` also gives it. It is the same for each app in your account, and it is not a secret.
 
-### Your account ID
+### From a bundled approov.config
 
-Your account ID is in your onboarding email. The Approov CLI also gives it, and calls it the SDK config string:
+With Expo, the config plugin writes an `approov.config` file and initializes Approov natively from it, before React Native starts. Thus the settings in the file apply from the first request, also to expo-updates and the other native requests at startup. In JavaScript, call `await ApproovService.initialize()` with no arguments. This call reads the same file, resolves immediately and keeps the configuration.
 
-```sh
-approov sdk -getConfigString
-```
-
-The account ID is the same for each app in your account, and it is not a secret. You can keep it in your code or deliver it with the configuration of the app.
-
-To keep the account ID out of your code, bundle an `approov.config` file in the app and call `await ApproovService.initialize()` with no arguments. With Expo, the config plugin adds the file. The call reads the account ID, the comment and the settings from the file. It rejects with an `ApproovError` of type `initialization` when the file is missing or not valid. The keys are in [REFERENCE.md](REFERENCE.md#approovconfig).
-
-With Expo, the config plugin initializes Approov natively from `approov.config`, before React Native starts. Your JavaScript `initialize()` then resolves immediately and keeps the configuration. Put in the file the settings that must apply from the first request.
+Without Expo, you can bundle an `approov.config` in the app yourself and call `initialize()` with no arguments. The call reads the config string, the comment and the settings from the file. It rejects with an `ApproovError` of type `initialization` when the file is missing or not valid. The keys are in [REFERENCE.md](REFERENCE.md#approovconfig).
 
 ## MAKING REQUESTS
 
@@ -168,7 +142,7 @@ This is a new package, not a new version of `@approov/approov-service-react-nati
 - The package now protects the React Native `fetch`. Thus `fetchWithApproov` is removed.
 - By default, each request goes out and your backend decides. To fail a request in the app when its token fetch fails, call `setServiceMutator('CLOSE_FAILURE')`.
 - Message signing is on by default, with both signatures. `disableMessageSigning()` turns it off.
-- `initialize()` and the native initialization of the config plugin read a bundled `approov.config` again. The file is now a JSON object that can also carry settings. A one-line 3.5.x file with the account ID continues to work.
+- `initialize()` and the native initialization of the config plugin read a bundled `approov.config` again. The file is now a JSON object that can also carry settings. A one-line 3.5.x file with the config string continues to work.
 - The package does not read `approov.props` or `approov.plist`. Put their keys in `approov.config`. The package writes a warning while one of these files is still in the app ([details](ADVANCED.md#do-not-combine-with-the-35x-package)).
 - `getMessageSignature` is deprecated. Use `getAccountMessageSignature`.
 

@@ -83,8 +83,8 @@ public class ApproovReactNativeModule extends NativeApproovReactNativeSpec {
     // ---- initialization and state ----
 
     @Override
-    public void initialize(@Nullable String accountId, @Nullable String comment, Promise promise) {
-        core.initialize(accountId, comment, reply(promise));
+    public void initialize(@Nullable String configString, @Nullable String comment, Promise promise) {
+        core.initialize(configString, comment, reply(promise));
     }
 
     @Override

@@ -25,7 +25,7 @@ Each request goes out. The package never fails a request because of its token fe
 
 With the default settings, the package fails a request only when the connection to a protected domain fails [validation](#connection-validation). `CLOSE_FAILURE`, a native mutator of your own, and the `bodyDigest: 'required'` signing option can also fail a request.
 
-The package processes a request only after `initialize` succeeds with an account ID. In [bypass mode](#bypass-initialization), and for an [excluded URL](#excluding-urls), the package sends the request untouched.
+The package processes a request only after `initialize` succeeds with an Approov config string. In [bypass mode](#bypass-initialization), and for an [excluded URL](#excluding-urls), the package sends the request untouched.
 
 ## Message signing
 
@@ -70,9 +70,37 @@ await ApproovService.setTraceIDHeader(null);
 await ApproovService.setStatusHeader(null);
 ```
 
+## Handling a failed initialize
+
+`initialize` rejects only when the config string does not reach it complete and unaltered. This example logs the error, continues in [bypass mode](#bypass-initialization), and logs the device ID:
+
+```ts
+import { ApproovService, isApproovError } from '@approov/approov-react-native';
+
+export async function startApproov(sessionId: string): Promise<void> {
+  try {
+    await ApproovService.initialize('<your-approov-config-string>');
+  } catch (e) {
+    // the config string did not reach the app intact: continue without Approov protection
+    console.warn(`Approov not started (session ${sessionId}): ${isApproovError(e) ? e.message : String(e)}`);
+    await ApproovService.initialize('');
+  }
+  if ((await ApproovService.isApproovServiceEnabled()) && (await ApproovService.isApproovProtectionEnabled())) {
+    // ties this install together across your app logs, your backend and Approov's metrics
+    console.log(`Approov device ID ${await ApproovService.getDeviceID()} (session ${sessionId})`);
+  }
+}
+```
+
+The fallback is a choice. Without it, a damaged config string leaves Approov off, and the app logs the rejection. With it, the app runs in bypass mode without Approov protection, and your backend rejects its requests. Either way, read the protection state before you treat Approov as active.
+
+Logging the device ID is optional. `sessionId` is any identifier that your app already uses to correlate its logs.
+
+With the Expo config plugin, the native initialization already falls back to bypass mode and logs the problem (see [initialization](plugin/README.md#initialization)).
+
 ## Bypass initialization
 
-`initialize('')` starts bypass mode. `isApproovServiceEnabled()` is then true and `isApproovProtectionEnabled()` is false. Requests go out untouched, as they do before any `initialize`, and the calls that need Approov protection reject with type `general`. The [README](README.md#initializing) example uses bypass mode as a fallback when the account ID does not reach the app intact. A later `initialize` with the account ID turns protection on. The package ignores `initialize('')` when protection is on.
+`initialize('')` starts bypass mode. `isApproovServiceEnabled()` is then true and `isApproovProtectionEnabled()` is false. Requests go out untouched, as they do before any `initialize`, and the calls that need Approov protection reject with type `general`. A later `initialize` with the config string turns protection on. The package ignores `initialize('')` when protection is on.
 
 ## Initialize, then configure
 
@@ -86,10 +114,10 @@ The app process shares one Approov service and one configuration, natively and f
 
 Initialization can occur natively (the Expo config plugin or your own code) and from JavaScript:
 
-- Each `initialize` must give the same account ID and comment. A repeat with the same values resolves immediately and keeps the configuration.
-- The Approov SDK refuses a different account ID or comment. The promise rejects with an `ApproovError` of type `initialization`, and the first initialization stays in force.
+- Each `initialize` must give the same config string and comment. A repeat with the same values resolves immediately and keeps the configuration.
+- The Approov SDK refuses a different config string or comment. The promise rejects with an `ApproovError` of type `initialization`, and the first initialization stays in force.
 - Your app must not call `Approov.initialize` of the Approov SDK directly. With a different comment, the `initialize` of the package then fails.
-- `initialize()` with no arguments, or `initialize(null)`, reads the bundled `approov.config` and applies its settings once, at the call that first initializes Approov ([keys](REFERENCE.md#approovconfig)). `initialize(accountId, comment)` never reads the file and applies no settings.
+- `initialize()` with no arguments, or `initialize(null)`, reads the bundled `approov.config` and applies its settings once, at the call that first initializes Approov ([keys](REFERENCE.md#approovconfig)). `initialize(configString, comment)` never reads the file and applies no settings.
 - `initialize` never resets configuration.
 
 A request that the package processes before your configuration calls uses the settings in force at that moment. For each setting that `approov.config` does not hold, these are the defaults:
@@ -139,10 +167,10 @@ export async function applyApproovOverrides(): Promise<void> {
 import { ApproovProvider, useApproov } from '@approov/approov-react-native';
 
 export default function App() {
-  // leave accountId out when Approov is initialized natively, for example by the Expo config plugin, or by your
-  // own call to ApproovService.initialize() before rendering
+  // leave configString out when Approov is initialized natively, for example by the Expo config plugin, or by
+  // your own call to ApproovService.initialize() before rendering
   return (
-    <ApproovProvider accountId="<your-approov-account-id>">
+    <ApproovProvider configString="<your-approov-config-string>">
       <Home />
     </ApproovProvider>
   );
@@ -154,7 +182,7 @@ function Home() {
 }
 ```
 
-Without `accountId`, or with a `null` `accountId`, the provider only reads the state. It never calls `initialize()` and never reads `approov.config` itself.
+Without `configString`, or with a `null` `configString`, the provider only reads the state. It never calls `initialize()` and never reads `approov.config` itself.
 
 - `approovReady` is true when Approov is initialized and protects requests.
 - `approovChecked` is true when the provider knows the result, success or error.
