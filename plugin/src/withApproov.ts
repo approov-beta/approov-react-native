@@ -104,7 +104,10 @@ export type AndroidProps = {
    * same version; default 3.7.2-beta.1). Use 3.7.2-beta.1-local with the mavenLocal repository for a local build.
    */
   version?: string;
-  /** Repositories for both artifacts: mavenCentral, mavenLocal, google, gradlePluginPortal, a URL or a path. */
+  /**
+   * Repositories for the Approov artifacts: mavenCentral, mavenLocal, google, gradlePluginPortal, a URL or a path.
+   * Default https://maven.approov.io, which also has the Approov SDK.
+   */
   repositories?: string[];
   /** Local development: the approov-gradle-plugin source directory, used as an included build. */
   gradlePluginPath?: string;
@@ -186,6 +189,7 @@ export type ResolvedProps = {
   };
 };
 
+const APPROOV_REPOSITORY = 'https://maven.approov.io';
 const KEYWORD_REPOSITORIES: KeywordRepository[] = ['mavenCentral', 'mavenLocal', 'google', 'gradlePluginPortal'];
 const TOP_LEVEL_KEYS = ['configString', 'accountId', 'comment', 'nativeInitialize', 'android', 'ios'];
 const IOS_KEYS = ['version', 'sdkVersion', 'podPath', 'sdkPodPath'];
@@ -441,7 +445,7 @@ export function resolveProps(
   const version = exactVersion('android.version', a.version, '3.7.0') ?? DEFAULT_ANDROID_VERSION;
   const androidSdkVersion = exactVersion('android.sdkVersion', a.sdkVersion, '3.7.0');
 
-  let repositories: Repository[] = [{ kind: 'mavenCentral' }];
+  let repositories: Repository[] = [{ kind: 'url', url: APPROOV_REPOSITORY }];
   if (a.repositories !== undefined) {
     if (!Array.isArray(a.repositories) || a.repositories.length === 0) {
       fail('"android.repositories" must be a non-empty list');

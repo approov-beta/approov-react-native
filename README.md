@@ -65,11 +65,12 @@ The plugin also initializes Approov natively from the `approov.config`. Each opt
 
 **React Native without Expo.** Make the changes that the plugin makes yourself:
 
-1. Apply the `io.approov.gradle` Gradle plugin in `android/app/build.gradle`.
-2. Declare `io.approov:service.android` and exclude the `com.squareup.okhttp3` group, so that the app keeps the OkHttp of React Native.
-3. Add the `INTERNET` and `ACCESS_NETWORK_STATE` permissions.
-4. Add the `approov-ios-sdk` and `approov-service-ios` pods to the `Podfile`.
-5. Run `pod install`.
+1. Add the repository `https://maven.approov.io` to `buildscript` and to `allprojects` in `android/build.gradle`. The Approov packages are not on Maven Central.
+2. Apply the `io.approov.gradle` Gradle plugin in `android/app/build.gradle`.
+3. Declare `io.approov:service.android` and exclude the `com.squareup.okhttp3` group, so that the app keeps the OkHttp of React Native.
+4. Add the `INTERNET` and `ACCESS_NETWORK_STATE` permissions.
+5. Add the `approov-ios-sdk` and `approov-service-ios` pods to the `Podfile`.
+6. Run `pod install`.
 
 The exact lines are in [what the plugin changes](plugin/README.md#what-the-plugin-changes). On Android, the Gradle plugin protects the networking of React Native. Thus you must apply it in the app module.
 

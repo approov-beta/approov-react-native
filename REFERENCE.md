@@ -202,7 +202,7 @@ The config plugin is the entry point `app.plugin.js`. Use it as `["@approov/appr
 | `comment` | none |
 | `nativeInitialize` | `true` |
 | `android.version` | `3.7.2-beta.1` |
-| `android.repositories` | `["mavenCentral"]` |
+| `android.repositories` | `["https://maven.approov.io"]` |
 | `android.gradlePluginPath` | none (only for local development) |
 | `android.cronetDependencyPackages` | the default of the Gradle plugin, `["com.margelo.nitro.nitrofetch"]` |
 | `android.sdkVersion` | none (only for local development) |

@@ -60,7 +60,12 @@ android {
 }
 
 repositories {
-    mavenCentral()
+    // io.approov packages; the app must have this repository too
+    maven {
+        url = "https://maven.approov.io"
+        content { includeGroup "io.approov" }
+    }
+    mavenCentral { content { excludeGroup "io.approov" } }
     google()
 }
 
